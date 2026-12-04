@@ -134,7 +134,7 @@ st.caption(
     f"ЭП: **{dose_enter_per_kg:.1f} мл/кг/сут**  ({total_enter_ml:.1f} мл / {m:.1f} кг)"
 )
 st.markdown(
-    f"**Из ЭП за сутки (на кг):** {enter_kcal:.1f} ккал/кг • "
+    f"**Из ЭП за сутки (на кг):** \n\nКкал: {enter_kcal:.1f} ккал/кг • "
     f"белок {enter_protein:.2f} г/кг • жир {enter_fat:.2f} г/кг • "
     f"углеводы {enter_carb:.2f} г/кг • лактоза {enter_lactose:.2f} г/кг"
 )
