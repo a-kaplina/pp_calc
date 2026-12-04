@@ -208,7 +208,7 @@ else:
     s4.metric("Углеводы, г / кг (ЭП+ПП)", f"{total_carb:.1f}")
 
     st.caption(
-        f"ЭП: {enter_kcal:.1f} ккал/кг / Б {enter_protein:.1f} / Ж {enter_fat:.1f} / У {enter_carb:.1f} (г/кг)  •  "
+        f"ЭП: {enter_kcal:.1f} ккал/кг / Б {enter_protein:.1f} / Ж {enter_fat:.1f} / У {enter_carb:.1f} (г/кг)\n\n"
         f"ПП: {parenter_kcal:.1f} ккал/кг / Б {dose_alb:.1f} / Ж {dose_fat:.1f} / У {parenter_carb:.1f} (г/кг)"
     )
 
