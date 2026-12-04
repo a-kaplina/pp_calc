@@ -9,16 +9,10 @@ st.set_page_config(page_title="Расчёт ПП у детей", layout="wide")
 st.markdown(
     """
     <style>
-    div[data-testid="stMetricValue"] > div {
-        font-size: 24px !important;
-    }
-    div[data-testid="stMetricLabel"] > div {
-        font-size: 24px !important;
-    }
-    div[data-testid="stMetricDelta"] > div {
-        font-size: 14px !important;
-    }
-     div[data-testid="stHeading"] h2 { font-size: 22px !important; }
+    div[data-testid="stMetricValue"] > div { font-size: 24px !important; }
+    div[data-testid="stMetricLabel"] > div { font-size: 24px !important; }
+    div[data-testid="stMetricDelta"] > div { font-size: 14px !important; }
+    div[data-testid="stHeading"] h2 { font-size: 22px !important; }
     div[data-testid="stHeading"] h3 { font-size: 22px !important; }
     </style>
     """,
@@ -28,8 +22,10 @@ st.title("Калькулятор парентерального питания")
 
 MIXES = {
     "НАН ГА":   {"kcal": 67.0, "protein": 1.27, "fat": 3.40, "carb": 7.78, "lactose": 7.78},
-    "преНАН0":  {"kcal": 80.0, "protein": 2.90, "fat": 3.99, "carb": 8.12, "lactose": 3.69},
     "преНАН 1": {"kcal": 72.5, "protein": 2.10, "fat": 3.80, "carb": 7.77, "lactose": 3.80},
+    "преНАН0":  {"kcal": 80.0, "protein": 2.90, "fat": 3.99, "carb": 8.12, "lactose": 3.69},
+    "НАН Антиаллергия": {"kcal": 68, "protein": 2.0, "fat": 3.40, "carb": 7.3, "lactose": 0.01},
+
 }
 
 
@@ -50,7 +46,10 @@ def calc_pp(m, dose_liq, dose_alb, dose_fat, SpeedC,
     Na = m * DoseNa / 1.7
     Mg = m * DoseMg / 250
     Sol = m * dose_sol_per_kg
-    Vit = m * dose_vit_per_kg
+    if m * dose_vit_per_kg > 10:
+        Vit = 10
+    else:
+        Vit = m * dose_vit_per_kg
     dose_gluc = SpeedC * m * 1.44
     v_gluc = (daily_dose_liq - daily_dose_amino_10 - daily_dose_emulsion_fat_20
               - K - Ca - Na - Mg - Sol - Vit - v_enter_calc)
@@ -85,76 +84,80 @@ def calc_pp(m, dose_liq, dose_alb, dose_fat, SpeedC,
     }
 
 
-with st.form("pp_form"):
-    st.subheader("Энтеральное питание")
-    chosen_mix_name = st.selectbox("Смесь", options=list(MIXES.keys()), index=0)
-    mix = MIXES[chosen_mix_name]
-    st.caption(
-        f"Состав на 100 мл: {mix['kcal']:.1f} ккал • белок {mix['protein']:.1f} г • "
-        f"жир {mix['fat']:.1f} г • углеводы {mix['carb']:.1f} г • лактоза {mix['lactose']:.1f} г"
-    )
+# --- Энтеральное питание: ВНЕ формы, чтобы тумблер срабатывал сразу ---
+st.subheader("Энтеральное питание")
+chosen_mix_name = st.selectbox("Смесь", options=list(MIXES.keys()), index=0)
+mix = MIXES[chosen_mix_name]
+st.caption(
+    f"Состав на 100 мл: {mix['kcal']:.1f} ккал • белок {mix['protein']:.1f} г • "
+    f"жир {mix['fat']:.1f} г • углеводы {mix['carb']:.1f} г • лактоза {mix['lactose']:.1f} г"
+)
+m = st.number_input("Масса ребёнка, кг", min_value=0.1, value=3.0, step=0.1, format="%.3f")
 
-    ec1, ec2 = st.columns(2)
-    with ec1:
-        m = st.number_input("Масса ребёнка, кг", min_value=0.100, value=3.000, step=0.100, format="%.3f")
-        vol_per_feed = st.number_input("Объём одного кормления, мл", min_value=0.0, value=0.0, step=5.0)
-    with ec2:
-        n_feeds = st.number_input("Кратность кормлений в сутки", min_value=1, max_value=12, value=7, step=1)
+ec1, ec2 = st.columns(2)
+with ec1:
+    vol_per_feed = st.number_input("Объём одного кормления, мл", min_value=0.0, value=0.0, step=5.0)
+with ec2:
+    n_feeds = st.number_input("Кратность кормлений в сутки", min_value=1, max_value=12, value=7, step=1)
 
-    st.markdown("**Объёмы кормлений, мл (можно уточнить объемы):**")
-    st.caption("После внесения изменений  в ячейках не забудьте нажать Enter")
+# Тумблер «уточнить объёмы» — вне формы, срабатывает сразу
+refine_feeds = st.toggle("Уточнить объёмы кормлений", value=False)
+
+if refine_feeds:
+    st.markdown("**Объёмы кормлений, мл (можно редактировать):**")
     feed_volumes = []
     feed_cols = st.columns(n_feeds)
     for i in range(n_feeds):
         col = feed_cols[i % n_feeds]
-        disabled = i >= n_feeds
         v = col.number_input(
             f"№{i+1}",
-            min_value=vol_per_feed,
-            value=0.0 if disabled else float(vol_per_feed),
+            min_value=0.0,
+            value=float(vol_per_feed),
             step=5.0,
             key=f"feed_{i}",
-            disabled=disabled,
         )
-        if not disabled:
-            feed_volumes.append(v)
+        feed_volumes.append(v)
+else:
+    feed_volumes = [float(vol_per_feed)] * n_feeds
 
-    total_enter_ml = sum(feed_volumes)
-    dose_enter_per_kg = total_enter_ml / m if m > 0 else 0.0
+total_enter_ml = sum(feed_volumes)
+dose_enter_per_kg = total_enter_ml / m if m > 0 else 0.0
 
-    enter_kcal    = total_enter_ml * mix["kcal"]    / 100 / m
-    enter_protein = total_enter_ml * mix["protein"] / 100 / m
-    enter_fat     = total_enter_ml * mix["fat"]     / 100 / m
-    enter_carb    = total_enter_ml * mix["carb"]    / 100 / m
-    enter_lactose = total_enter_ml * mix["lactose"] / 100 / m
+enter_kcal    = total_enter_ml * mix["kcal"]    / 100 / m
+enter_protein = total_enter_ml * mix["protein"] / 100 / m
+enter_fat     = total_enter_ml * mix["fat"]     / 100 / m
+enter_carb    = total_enter_ml * mix["carb"]    / 100 / m
+enter_lactose = total_enter_ml * mix["lactose"] / 100 / m
 
-    st.caption(
-        f"Суточный объём ЭП: **{total_enter_ml:.1f} мл**  •  "
-        f"ЭП: **{dose_enter_per_kg:.1f} мл/кг/сут**  ({total_enter_ml:.1f} мл / {m:.3f} кг)"
-    )
-    st.markdown(
-        f"**Из ЭП за сутки (на кг):** {enter_kcal:.1f} ккал/кг • "
-        f"белок {enter_protein:.2f} г/кг • жир {enter_fat:.2f} г/кг • "
-        f"углеводы {enter_carb:.2f} г/кг • лактоза {enter_lactose:.2f} г/кг"
-    )
-    if dose_enter_per_kg < 25:
-        st.caption("⚠️ Объём питания трофический (< 25 мл/кг/сут), не будет учитываться при расчёте объёма инфузии.")
+st.caption(
+    f"Суточный объём ЭП: **{total_enter_ml:.1f} мл**  •  "
+    f"ЭП: **{dose_enter_per_kg:.1f} мл/кг/сут**  ({total_enter_ml:.1f} мл / {m:.1f} кг)"
+)
+st.markdown(
+    f"**Из ЭП за сутки (на кг):** {enter_kcal:.1f} ккал/кг • "
+    f"белок {enter_protein:.2f} г/кг • жир {enter_fat:.2f} г/кг • "
+    f"углеводы {enter_carb:.2f} г/кг • лактоза {enter_lactose:.2f} г/кг"
+)
+if dose_enter_per_kg < 25:
+    st.caption("⚠️ Объём питания трофический (< 25 мл/кг/сут), не будет учитываться при расчёте объёма инфузии.")
 
-    st.divider()
-    st.subheader("Парентеральное питание")
+# --- Парентеральное питание: в форме ---
+st.divider()
+st.subheader("Парентеральное питание")
+with st.form("pp_form"):
     col1, col2, col3 = st.columns(3)
     with col1:
         st.subheader("Основное")
-        dose_liq = st.number_input("Объем жидкости (общий, ЭП+ПП), мл/кг/сут", min_value=0.0, value=60.0, step=10.0)
+        dose_liq = st.number_input("Объем жидкости (общий), мл/кг/сут", min_value=0.0, value=100.0, step=10.0)
     with col2:
-        st.subheader("Нутриенты (ПП)")
-        dose_alb = st.number_input("Доза белка, г/кг/сут", min_value=0.0, value=0.0, step=0.5)
+        st.subheader("Нутриенты")
+        dose_alb = st.number_input("Доза белка, г/кг/сут", min_value=0.0, value=1.0, step=0.5)
         dose_fat = st.number_input("Доза жира, г/кг/сут", min_value=0.0, value=0.0, step=0.5)
         SpeedC = st.number_input("Скорость введения углеводов, мг/кг/мин", min_value=0.0, value=4.0, step=0.1)
     with col3:
-        st.subheader("Электролиты (ПП)")
+        st.subheader("Электролиты")
         FPK = st.number_input("ФП калий, ммоль/кг/сут", min_value=0.0, value=0.0, step=0.5)
-        FPCa = st.number_input("ФП кальций, мг/кг/сут", min_value=0.0, value=0.0, step=50.0)
+        FPCa = st.number_input("ФП кальций, мг/кг/сут", min_value=0.0, value=100.0, step=50.0)
         DoseNa = st.number_input("Доза натрия, ммоль/кг/сут", min_value=0.0, value=0.0, step=0.5)
         DoseMg = st.number_input("Доза магния, мг/кг/сут", min_value=0.0, value=0.0, step=50.0)
         st.caption("⚠️ Растворы магния и кальция нельзя смешивать в одной капельнице - возможно выпадение осадка")
@@ -167,46 +170,50 @@ with st.form("pp_form"):
     with col5:
         st.subheader("Виталипид")
         dose_vit_per_kg = st.number_input("Доза Виталипида, мл/кг/сут", min_value=0.0, value=0.0, step=2.0)
+        if dose_vit_per_kg * m > 10:
+            st.caption(f"⚠️ Объём виталипида {dose_vit_per_kg} мл/кг * {m} = {dose_vit_per_kg * m} превышает 10 мл.  В составе инфузии будет использован max объем 10 мл.")
+
+
     with col6:
         st.subheader("Глюкоза (C1/C2)")
         C1 = st.number_input("C1, %", min_value=0.0, value=5.0, step=5.0)
         C2 = st.number_input("C2, %", min_value=0.0, value=20.0, step=5.0)
         st.caption("Если есть только один раствор — установите C1 = C2.")
 
-    # Сводка ЭП+ПП
-    st.divider()
-    st.markdown("### Потребляемые Ккал и нутриенты (ЭП + ПП)")
-    v_enter_calc_preview = total_enter_ml if dose_enter_per_kg >= 25 else 0.0
-    pp_preview = calc_pp(m, dose_liq, dose_alb, dose_fat, SpeedC,
-                         FPK, FPCa, DoseNa, DoseMg,
-                         dose_sol_per_kg, dose_vit_per_kg,
-                         C1, C2, v_enter_calc_preview)
-
-    if pp_preview is None:
-        st.warning("Проверьте C1/C2 и массу — предварительный расчёт ПП невозможен.")
-    else:
-        parenter_kcal = dose_alb * 4 + dose_fat * 9 + SpeedC * 1.44 * 3.4
-        parenter_carb = SpeedC * 1.44
-        total_kcal    = enter_kcal    + parenter_kcal
-        total_protein = enter_protein + dose_alb
-        total_fat     = enter_fat     + dose_fat
-        total_carb    = enter_carb    + parenter_carb
-
-        s1, s2, s3, s4 = st.columns(4)
-        s1.metric("Ккал / кг (ЭП+ПП)", f"{total_kcal:.1f}")
-        s2.metric("Белок, г / кг (ЭП+ПП)", f"{total_protein:.1f}")
-        s3.metric("Жир, г / кг (ЭП+ПП)", f"{total_fat:.1f}")
-        s4.metric("Углеводы, г / кг (ЭП+ПП)", f"{total_carb:.1f}")
-
-        st.caption(
-            f"ЭП: {enter_kcal:.1f} ккал/кг / Б {enter_protein:.1f} / Ж {enter_fat:.1f} / У {enter_carb:.1f} (г/кг)  •  "
-            f"ПП: {parenter_kcal:.1f} ккал/кг / Б {dose_alb:.1f} / Ж {dose_fat:.1f} / У {parenter_carb:.1f} (г/кг)"
-        )
-
     submitted = st.form_submit_button("Рассчитать", type="primary")
 
+# --- Сводка ЭП+ПП: после формы, обновляется сразу ---
+st.divider()
+st.markdown("### Потребляемые Ккал и нутриенты (ЭП + ПП)")
+v_enter_calc_preview = total_enter_ml if dose_enter_per_kg >= 25 else 0.0
+pp_preview = calc_pp(m, dose_liq, dose_alb, dose_fat, SpeedC,
+                     FPK, FPCa, DoseNa, DoseMg,
+                     dose_sol_per_kg, dose_vit_per_kg,
+                     C1, C2, v_enter_calc_preview)
 
-# Результаты
+if pp_preview is None:
+    st.warning("Проверьте C1/C2 и массу — предварительный расчёт ПП невозможен.")
+else:
+    parenter_kcal = dose_alb * 4 + dose_fat * 9 + SpeedC * 1.44 * 3.4
+    parenter_carb = SpeedC * 1.44
+    total_kcal    = enter_kcal    + parenter_kcal
+    total_protein = enter_protein + dose_alb
+    total_fat     = enter_fat     + dose_fat
+    total_carb    = enter_carb    + parenter_carb
+
+    s1, s2, s3, s4 = st.columns(4)
+    s1.metric("Ккал / кг (ЭП+ПП)", f"{total_kcal:.1f}")
+    s2.metric("Белок, г / кг (ЭП+ПП)", f"{total_protein:.1f}")
+    s3.metric("Жир, г / кг (ЭП+ПП)", f"{total_fat:.1f}")
+    s4.metric("Углеводы, г / кг (ЭП+ПП)", f"{total_carb:.1f}")
+
+    st.caption(
+        f"ЭП: {enter_kcal:.1f} ккал/кг / Б {enter_protein:.1f} / Ж {enter_fat:.1f} / У {enter_carb:.1f} (г/кг)  •  "
+        f"ПП: {parenter_kcal:.1f} ккал/кг / Б {dose_alb:.1f} / Ж {dose_fat:.1f} / У {parenter_carb:.1f} (г/кг)"
+    )
+
+
+# --- Результаты ---
 if submitted:
     errors = []
     if C2 < C1:
@@ -250,9 +257,9 @@ if submitted:
         c1, c2, c3 = st.columns(3)
         with c1:
             st.markdown("#### Расчетные объёмы")
-            st.metric("Общий объём жидкости, мл", f"{res['daily_dose_liq']:.1f} ({res['daily_dose_liq'] / m:.1f} мл/кг/сут)")
-            st.metric("Объём ПП, мл", f"{daily_dose_parent_eat:.1f} ({daily_dose_parent_eat / m:.1f} мл/кг/сут)")
-            st.metric("Объём ЭП (учитываемый), мл", f"{v_enter_calc:.1f} ({v_enter_calc / m:.1f} мл/кг/сут)")
+            st.metric("Общий объём жидкости, мл", f"{res['daily_dose_liq']:.1f}")
+            st.metric("Объём ПП, мл", f"{daily_dose_parent_eat:.1f}")
+            st.metric("Объём ЭП (учитываемый), мл", f"{v_enter_calc:.1f}")
             st.metric("Объём глюкозы, мл", f"{v_gluc:.1f}")
             st.metric("Концентрация общ. р-ра глюкозы, %", f"{concentrate_gluc:.1f}")
         with c2:
@@ -273,14 +280,12 @@ if submitted:
             st.metric("Солувит", f"{res['Sol']:.1f}")
             sol_rate = (dose_gluc_C1 + dose_gluc_C2 + res["daily_dose_amino_10"] + res["K"] + res["Ca"] + res["Mg"] + res["Sol"]) / 24
             st.metric("Скорость глюкозы, белка и электролитов, мл/ч", f"{sol_rate:.1f}")
-            
         with c3:
             st.markdown("#### Жиры, мл")
             st.metric("Жировая эмульсия 20%, мл", f"{res['daily_dose_emulsion_fat_20']:.1f}")
             st.metric("Виталипид", f"{res['Vit']:.1f}")
             vit_rate = (res['daily_dose_emulsion_fat_20'] + res['Vit']) / 24
             st.metric("Скорость жиров, мл/ч", f"{vit_rate:.1f}")
-            
 
         with st.expander("Показать все расчётные значения"):
             st.write({
@@ -299,12 +304,11 @@ if submitted:
             })
 
         # --- Excel ---
-                # --- Excel ---
         def build_excel():
             rows = []
 
             def add(section, param="", value="", unit=""):
-                rows.append({"Раздел": section,  "Значение": value, "Ед.": unit})
+                rows.append({"Раздел": section, "Значение": value, "Ед.": unit})
 
             add("Дата/время расчёта", "", datetime.now().strftime("%Y-%m-%d %H:%M"), "")
             add("Масса", "", m, "кг")
@@ -343,7 +347,7 @@ if submitted:
             add("Объём ЭП (учитываемый)", "", round(v_enter_calc, 1), "мл")
             add("Общий объём глюкозы в инфузии", "", round(v_gluc, 1), "мл")
             add("")
-            add("Инфузия глюкозы, белка и электролитов")
+            add("Инфузия глюкозы и электролитов")
             add("Концентрация общ. р-ра глюкозы", "", round(concentrate_gluc, 1), "%")
             if C2 == C1:
                 add(f"Раствор {C1:.1f}%", "", round(v_gluc, 1), "мл")
@@ -376,8 +380,6 @@ if submitted:
             add("Углеводы ЭП + ПП", "", round(_total_carb, 2), "г/кг/сут")
 
             df = pd.DataFrame(rows)
-
-
             buffer = io.BytesIO()
             with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
                 df.to_excel(writer, index=False, sheet_name="Расчёт")
